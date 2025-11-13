@@ -1,0 +1,1884 @@
+{
+  "name": "AI Smart Email Customer Support",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b69b917f-86c0-4d58-bf8a-bacb04c26958",
+              "leftValue": "={{ $json.sentiment.label }}",
+              "rightValue": "Negative",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "0ab15489-7f7a-4181-ae9e-227117274a8b",
+              "leftValue": "={{ $json.urgency }}",
+              "rightValue": "Critical",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {
+          "ignoreCase": true,
+          "looseTypeValidation": true
+        }
+      },
+      "id": "e20be276-03f7-437f-a648-830bc1224042",
+      "name": "IF - Urgent Ticket?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -784,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C09GF13A84Q",
+          "mode": "list",
+          "cachedResultName": "support-alerts"
+        },
+        "text": "=🚨 *URGENT Ticket Alert* 🚨\n*Category:* {{$json.category}} \n*Sentiment:* {{$json.sentiment}}  \n*From:*{{ $('Clean Email').item.json.sender }}  \n*Subject:*{{ $('Clean Email').item.json.subject }}  \n*Message:*{{ $('Clean Email').item.json.body }}  ",
+        "otherOptions": {}
+      },
+      "id": "e4a2f78b-a7eb-4dcb-b347-3e1f4a24067f",
+      "name": "Slack - Notify Support",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [
+        -496,
+        -160
+      ],
+      "webhookId": "c7560ca7-25dc-4639-a747-8983d852deca",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "aycgCIdwu62jvZ9m",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Email').item.json.sender }}",
+        "subject": "={{'Re: ' + $json[\"subject\"]}}",
+        "emailType": "text",
+        "message": "={{ $json.message.content }}",
+        "options": {}
+      },
+      "id": "92bc9049-3bf3-44ae-bb45-0b8be610665e",
+      "name": "Gmail - Send Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        224,
+        112
+      ],
+      "webhookId": "2b5913a9-9aeb-4f57-a1d7-4a8f1596cb57",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GPbGx7QMCiysp4GE",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -2192,
+        -32
+      ],
+      "id": "afc18356-3d54-4a46-9657-984075499d0b",
+      "name": "Gmail - Watch Emails",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GPbGx7QMCiysp4GE",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Updated \"Clean Email\" Node Code:\nconst inputData = $input.all()[0].json;\n\n// Check if this is Telegram or Email data\nif (inputData.channel === 'telegram') {\n  // Telegram data - already processed\n  return [\n    {\n      json: {\n        subject: inputData.subject,\n        body: inputData.body,\n        sender: inputData.sender,\n        received: inputData.timestamp,\n        channel: 'telegram',\n        telegram_chat_id: inputData.telegram_chat_id,\n        original_data: inputData\n      }\n    }\n  ];\n} else {\n  // Original email processing code (keep your existing code)\n  const emailData = $input.all()[0].json;\n  const subject = emailData.Subject || 'No Subject';\n  const body = emailData.snippet || 'No Content';\n  const sender = emailData.From || 'Unknown Sender';\n\n  return [\n    {\n      json: {\n        subject: subject,\n        body: body,\n        sender: sender,\n        received: emailData.internalDate || 'Unknown Date',\n        channel: 'email',\n        original_data: emailData\n      }\n    }\n  ];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1952,
+        -32
+      ],
+      "id": "ad6e912c-2b58-4870-b0d2-9cff714db178",
+      "name": "Clean Email"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-robotics-er-1.5-preview",
+          "mode": "list",
+          "cachedResultName": "models/gemini-robotics-er-1.5-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=// Updated prompt in \"Classify Ticket\" node:\n\"You are a multilingual AI support classifier that analyzes **incoming customer messages** from different channels (Email, Telegram, Chatbot, etc.) and classifies them for appropriate handling.\n\nINPUT MESSAGE (may come from Email or Telegram):\n- Channel: {{ $json.channel }}\n- From: {{ $json.sender }}\n- Content: {{ $json.body }}\n\nTELEGRAM-SPECIFIC CONTEXT:\n- Telegram messages are often shorter and more casual\n- Look for emojis, short forms, and informal language\n- Users expect quick, conversational responses\n\n// ... rest of your existing prompt remains the same ..."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -1328,
+        -32
+      ],
+      "id": "ebf8aa26-b01b-439f-a883-2fc7260c3a72",
+      "name": "Classify Ticket",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nVC4IXqz6LCIBuh4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// UPDATED \"Cleaned Body\" Node - PRESERVES AI ANALYSIS\nconst geminiOutput = $input.all()[0].json;\nconst jsonText = geminiOutput.content?.parts?.[0]?.text || '{}';\nlet parsedData;\n\ntry {\n  parsedData = JSON.parse(jsonText);\n} catch (error) {\n  parsedData = {};\n}\n\n// DEBUG: Check what AI actually returned\nconsole.log('=== AI RAW ANALYSIS ===');\nconsole.log('Raw AI output:', jsonText);\nconsole.log('Parsed data:', parsedData);\nconsole.log('========================');\n\n// PRESERVE AI ANALYSIS - Only use defaults if AI returned invalid data\nconst finalData = {\n  category: parsedData.category || \"General\",\n  sentiment: {\n    score: parsedData.sentiment?.score || 50,\n    label: parsedData.sentiment?.label || \"Neutral\", // DON'T override if AI said \"Very Negative\"\n    confidence: parsedData.sentiment?.confidence || 0.8\n  },\n  urgency: parsedData.urgency || \"Low\", // DON'T override if AI said \"Critical\"\n  complexity: parsedData.complexity || \"Simple\",\n  recommended_action: parsedData.recommended_action || \"Auto-Reply\",\n  key_issues: parsedData.key_issues || [],\n  response_priority: parsedData.response_priority || 5\n};\n\n// EMERGENCY OVERRIDE: Only activate if AI completely missed urgency\nconst emailContent = ($('Clean Email').item.json.body || '').toLowerCase();\nconst subject = ($('Clean Email').item.json.subject || '').toLowerCase();\n\nconst urgentKeywords = ['critical', 'urgent', 'emergency', 'immediate', 'furious', 'angry', 'unacceptable', 'legal', 'terminate', 'losing money', 'server down', 'system down'];\nconst hasUrgentKeywords = urgentKeywords.some(keyword => \n  emailContent.includes(keyword) || subject.includes(keyword)\n);\n\n// ONLY override if AI missed obvious urgency but keep AI's sentiment if it's correct\nif (hasUrgentKeywords && finalData.urgency === \"Low\") {\n  finalData.urgency = \"Critical\";\n  finalData.recommended_action = \"Human-Escalation\";\n  finalData.response_priority = 10;\n  // DON'T override sentiment if AI already got it right\n  if (finalData.sentiment.label === \"Neutral\") {\n    finalData.sentiment = { score: 15, label: \"Very Negative\", confidence: 0.95 };\n  }\n}\n\nconsole.log('=== FINAL CLEANED DATA ===');\nconsole.log('Final data:', finalData);\nconsole.log('========================');\n\nreturn [{ json: finalData }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1024,
+        -32
+      ],
+      "id": "95838e53-15b1-4500-bcab-a28c84f497a1",
+      "name": "Cleaned Body"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a customer support agent. Write a professional and empathetic response to this urgent customer email.\n\nCustomer Email:{{ $('Clean Email').item.json.sender }}\nSubject: {{ $('Clean Email').item.json.subject }}\nMessage:{{ $('Clean Email').item.json.body }}\n\nGuidelines:\n- Acknowledge their urgency\n- Be empathetic about their issue\n- Assure them we're looking into it\n- Provide expected resolution timeline (24-48 hours)\n- Keep it concise but professional\n\nWrite only the email body, no subject line."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        -480,
+        112
+      ],
+      "id": "47a1f985-f6a8-4dcb-8135-af8214936fe5",
+      "name": "Generate Reply",
+      "credentials": {
+        "openAiApi": {
+          "id": "VLYJK5b9KqIeWGNp",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $json.id }}",
+        "labelIds": [
+          "Label_4807223860744632348"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        400,
+        112
+      ],
+      "id": "ac53c3f6-1654-4440-9a39-9787c87ce7fd",
+      "name": "Add label to message",
+      "webhookId": "0947c290-0b0f-4481-8ef3-1bbd4254aa59",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GPbGx7QMCiysp4GE",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Email').item.json.sender }}",
+        "subject": "={{ $('Clean Email').item.json.subject }}",
+        "emailType": "text",
+        "message": "=Thank you for your message. We've received your inquiry and our team will review it and respond within 24-48 hours during business hours. For urgent matters, please reply with 'URGENT' in the subject line.",
+        "options": {}
+      },
+      "id": "12a00e9d-bf20-4fbd-a19b-cfc418a5afc2",
+      "name": "Send Standard Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        -1328,
+        448
+      ],
+      "webhookId": "2b5913a9-9aeb-4f57-a1d7-4a8f1596cb57",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GPbGx7QMCiysp4GE",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appgzdeiRxnWLLO0r",
+          "mode": "list",
+          "cachedResultName": "Log Ticket",
+          "cachedResultUrl": "https://airtable.com/appgzdeiRxnWLLO0r"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblwHB9pZZfcrrMQB",
+          "mode": "list",
+          "cachedResultName": "Log Ticket Standard",
+          "cachedResultUrl": "https://airtable.com/appgzdeiRxnWLLO0r/tblwHB9pZZfcrrMQB"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Subject": "={{ $('Clean Email').item.json.subject }}",
+            "Sender": "={{ $('Clean Email').item.json.sender }}",
+            "Status": "In progress",
+            "Body": "={{ $('Clean Email').item.json.body }}",
+            "Category": "={{ $('Classify Ticket').item.json.content.parts[0].text }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sender",
+              "displayName": "Sender",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Todo",
+                  "value": "Todo"
+                },
+                {
+                  "name": "In progress",
+                  "value": "In progress"
+                },
+                {
+                  "name": "Done",
+                  "value": "Done"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Body",
+              "displayName": "Body",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "61795ef4-85af-41c5-9afc-0063036c494b",
+      "name": "Log Ticket Standard",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [
+        -1104,
+        368
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "VZucbE6v8HbHdyWK",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Enhanced Multi-Language FAQ Knowledge Base\nconst languageInfo = $input.all()[0].json;\nconst detectedLanguage = languageInfo.originalLanguage || 'english';\n\nconst multiLanguageFAQ = {\n  english: `\nCOMPANY FAQ KNOWLEDGE BASE (ENGLISH):\n\nBUSINESS HOURS:\n- Support hours: Monday-Friday 9AM-6PM EST\n- Emergency support: 24/7 for critical system issues\n- Weekend support: Limited emergency support only\n\nBILLING & PAYMENTS:\n- Billing inquiries: Check your account dashboard for invoices\n- Refund processing: 5-7 business days\n- Payment issues: Contact billing@company.com\n\nTECHNICAL SUPPORT:\n- First steps: Clear browser cache and cookies\n- Response time: Technical team responds within 24 hours\n- Login issues: Use password reset or contact support\n`,\n\n  spanish: `\nBASE DE CONOCIMIENTO FAQ (ESPAÑOL):\n\nHORARIOS DE ATENCIÓN:\n- Horario de soporte: Lunes-Viernes 9AM-6PM EST\n- Soporte de emergencia: 24/7 para problemas críticos\n- Soporte de fin de semana: Solo emergencias limitadas\n\nFACTURACIÓN Y PAGOS:\n- Consultas de facturación: Revise su panel de cuenta para facturas\n- Procesamiento de reembolsos: 5-7 días hábiles\n- Problemas de pago: Contacte a billing@company.com\n\nSOPORTE TÉCNICO:\n- Primeros pasos: Limpie caché y cookies del navegador\n- Tiempo de respuesta: Equipo técnico responde en 24 horas\n- Problemas de acceso: Use recuperación de contraseña\n`,\n\n  french: `\nBASE DE CONNAISSANCES FAQ (FRANÇAIS):\n\nHEURES D'OUVERTURE:\n- Heures de support: Lundi-Vendredi 9H-18H EST\n- Support d'urgence: 24/7 pour les problèmes critiques\n- Support week-end: Urgences limitées seulement\n\nFACTURATION ET PAIEMENTS:\n- Questions de facturation: Vérifiez votre tableau de bord\n- Traitement des remboursements: 5-7 jours ouvrables\n- Problèmes de paiement: Contactez billing@company.com\n\nSUPPORT TECHNIQUE:\n- Premières étapes: Effacez cache et cookies du navigateur\n- Délai de réponse: Équipe technique répond sous 24h\n- Problèmes de connexion: Utilisez réinitialisation mot de passe\n`,\n\n  german: `\nFAQ-WISSENSDATENBANK (DEUTSCH):\n\nGESCHÄFTSZEITEN:\n- Supportzeiten: Montag-Freitag 9-18 Uhr EST\n- Notfall-Support: 24/7 für kritische Systemprobleme\n- Wochenend-Support: Nur begrenzte Notfälle\n\nRECHNUNGEN & ZAHLUNGEN:\n- Abrechnungsanfragen: Prüfen Sie Ihr Account-Dashboard\n- Rückerstattungsbearbeitung: 5-7 Werktage\n- Zahlungsprobleme: Kontaktieren Sie billing@company.com\n\nTECHNISCHER SUPPORT:\n- Erste Schritte: Browser-Cache und Cookies löschen\n- Reaktionszeit: Technisches Team antwortet innerhalb 24h\n- Login-Probleme: Passwort-Zurücksetzung verwenden\n`\n};\n\n// Get FAQ for detected language, fallback to English\nconst faqKnowledge = multiLanguageFAQ[detectedLanguage] || multiLanguageFAQ.english;\n\nreturn [{\n  json: {\n    faqKnowledge: faqKnowledge,\n    detectedLanguage: detectedLanguage,\n    hasLocalizedFAQ: detectedLanguage !== 'english',\n    faqLanguage: detectedLanguage,\n    originalData: languageInfo\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2192,
+        272
+      ],
+      "id": "955519c4-66f6-4d08-b261-5c63fea7c8ba",
+      "name": "FAQ Knowledge File"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "b69b917f-86c0-4d58-bf8a-bacb04c26958",
+              "leftValue": "={{ $json.content.parts[0].text }}",
+              "rightValue": "ESCALATE_TO_HUMAN",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {
+          "ignoreCase": true,
+          "looseTypeValidation": true
+        }
+      },
+      "id": "53ec8967-8314-4bc2-9be8-c80cf8901816",
+      "name": "IF - Should Send Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1744,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Clean Email').item.json.sender }}",
+        "subject": "= Re: {{ $('Clean Email').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.originalResponse }}",
+        "options": {}
+      },
+      "id": "e6fdf890-38f5-408d-838a-22afb6b0da48",
+      "name": "Send AI Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        -1328,
+        240
+      ],
+      "webhookId": "2b5913a9-9aeb-4f57-a1d7-4a8f1596cb57",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GPbGx7QMCiysp4GE",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-robotics-er-1.5-preview",
+          "mode": "list",
+          "cachedResultName": "models/gemini-robotics-er-1.5-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a customer support AI with FAQ knowledge.\n\nFAQ KNOWLEDGE:\n{{$json.faqKnowledge}}\n\nCUSTOMER EMAIL:\n{{ $('Clean Email').item.json.body }}\n\nANALYZE:\n1. Can you answer this using the FAQ knowledge?\n2. If yes, provide helpful answer\n3. If no, just say \"ESCALATE_TO_HUMAN\"\n\nRESPONSE:"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        -2032,
+        272
+      ],
+      "id": "dd5a2645-753d-43c4-bd45-8f3147ae2bb6",
+      "name": "FAQ RAG system",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "nVC4IXqz6LCIBuh4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process all input items\nconst results = [];\n\nfor (let i = 0; i < $input.all().length; i++) {\n  const emailData = $input.all()[i];\n  const text = (emailData.json.body || '').toLowerCase();\n\n  // Language word lists\n  const englishWords = ['the', 'and', 'to', 'of', 'a', 'in', 'is', 'you', 'that'];\n  const spanishWords = ['el', 'la', 'de', 'que', 'y', 'en', 'un', 'es', 'se'];\n  const frenchWords = ['le', 'de', 'et', 'a', 'en', 'un', 'que', 'est', 'pour'];\n  const germanWords = ['der', 'die', 'und', 'in', 'den', 'von', 'zu', 'das', 'mit'];\n\n  // Count matches for each language\n  let englishCount = englishWords.filter(function(word) { return text.includes(word); }).length;\n  let spanishCount = spanishWords.filter(function(word) { return text.includes(word); }).length;\n  let frenchCount = frenchWords.filter(function(word) { return text.includes(word); }).length;\n  let germanCount = germanWords.filter(function(word) { return text.includes(word); }).length;\n\n  // Determine language\n  let detectedLang = 'english';\n  let maxCount = englishCount;\n\n  if (spanishCount > maxCount) { detectedLang = 'spanish'; maxCount = spanishCount; }\n  if (frenchCount > maxCount) { detectedLang = 'french'; maxCount = frenchCount; }\n  if (germanCount > maxCount) { detectedLang = 'german'; maxCount = germanCount; }\n\n  // Calculate confidence\n  const total = englishCount + spanishCount + frenchCount + germanCount;\n  const confidence = total > 0 ? (maxCount / total) : 0.5;\n\n  results.push({\n    json: {\n      originalLanguage: detectedLang,\n      requiresTranslation: detectedLang !== 'english',\n      confidence: Math.round(confidence * 100) / 100,\n      confidenceLevel: confidence > 0.7 ? 'high' : confidence > 0.5 ? 'medium' : 'low',\n      _originalData: {\n        body: text.substring(0, 100) + (text.length > 100 ? '...' : '')\n      }\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1744,
+        -32
+      ],
+      "id": "f3e88c09-f4d1-4b47-b528-3eefbf57ef0b",
+      "name": "Detect Language"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appgzdeiRxnWLLO0r",
+          "mode": "list",
+          "cachedResultName": "Log Ticket",
+          "cachedResultUrl": "https://airtable.com/appgzdeiRxnWLLO0r"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblaplzlAbYhmzbbC",
+          "mode": "list",
+          "cachedResultName": "Support Ticket Intelligence",
+          "cachedResultUrl": "https://airtable.com/appgzdeiRxnWLLO0r/tblaplzlAbYhmzbbC"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Auto Resolved": "={{ $json.autoResolved }}",
+            "FAQ Used": "={{ $json.faqUsed }}",
+            "Ticket ID": "={{ $('Gmail - Watch Emails').item.json.id }}",
+            "Customer Email": "={{ $('Clean Email').item.json.sender }}",
+            "Timestamp": "={{ $json.timestamp }}",
+            "Detected Language": "={{ $json.detectedLanguage }}",
+            "Language Confidence": "={{ $json.languageConfidence }}",
+            "Ticket Category": "={{ $json.ticketCategory }}",
+            "Sentiment Score": "={{ $json.sentimentScore }}",
+            "Sentiment Label": "={{ $json.sentimentLabel }}",
+            "Urgency": "={{ $json.urgency }}",
+            "Complexity": "={{ $json.complexity }}",
+            "Response Priority": "={{ $json.responsePriority }}",
+            "Resolution Type": "={{ $json.resolutionType }}",
+            "Effectiveness Score": "={{ $json.effectivenessScore }}",
+            "Key Issues": "={{ $json.keyIssues }}",
+            "Recommended Action": "={{ $json.recommendedAction }}",
+            "Processing Stage": "={{ $json.processingStage }}",
+            "Branch": "={{ $json.urgency }}",
+            "Language Confidence Level": "={{ $json.languageConfidenceLevel }}",
+            "Hour of Day": "={{ $json.hour_of_day }}",
+            "Day of Week": "={{ $json.day_of_week }}",
+            "Priority Score": "={{ $json.priority_score }}",
+            "Processing Week": "={{ $json.processing_week }}",
+            "Is Urgent": "={{ $json.is_urgent }}",
+            "Is Auto Resolved": "={{ $json.is_auto_resolved }}",
+            "requiresTranslation": "={{ $json.requiresTranslation }}",
+            "Satisfaction Tier": "={{ $json.satisfaction_tier }}",
+            "Response Time Category": "={{ $json.response_time_category }}",
+            "Requires Attention": "={{ $json.requires_attention }}",
+            "Processing Date": "={{ $json.processing_date }}",
+            "Dashboard Timestamp": "={{ $json.dashboard_timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Ticket ID",
+              "displayName": "Ticket ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Customer Email",
+              "displayName": "Customer Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Branch",
+              "displayName": "Branch",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Urgent",
+                  "value": "Urgent"
+                },
+                {
+                  "name": "Standard",
+                  "value": "Standard"
+                },
+                {
+                  "name": "Low",
+                  "value": "Low"
+                },
+                {
+                  "name": "Critical",
+                  "value": "Critical"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Detected Language",
+              "displayName": "Detected Language",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "English",
+                  "value": "English"
+                },
+                {
+                  "name": "Spanish",
+                  "value": "Spanish"
+                },
+                {
+                  "name": "French",
+                  "value": "French"
+                },
+                {
+                  "name": "German",
+                  "value": "German"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Language Confidence",
+              "displayName": "Language Confidence",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Language Confidence Level",
+              "displayName": "Language Confidence Level",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "High",
+                  "value": "High"
+                },
+                {
+                  "name": "Medium",
+                  "value": "Medium"
+                },
+                {
+                  "name": "Low",
+                  "value": "Low"
+                },
+                {
+                  "name": "Very High",
+                  "value": "Very High"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Ticket Category",
+              "displayName": "Ticket Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Billing",
+                  "value": "Billing"
+                },
+                {
+                  "name": "Technical",
+                  "value": "Technical"
+                },
+                {
+                  "name": "Account",
+                  "value": "Account"
+                },
+                {
+                  "name": "General",
+                  "value": "General"
+                },
+                {
+                  "name": "Escalation",
+                  "value": "Escalation"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sentiment Score",
+              "displayName": "Sentiment Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sentiment Label",
+              "displayName": "Sentiment Label",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Positive",
+                  "value": "Positive"
+                },
+                {
+                  "name": "Neutral",
+                  "value": "Neutral"
+                },
+                {
+                  "name": "Negative",
+                  "value": "Negative"
+                },
+                {
+                  "name": "Very Negative",
+                  "value": "Very Negative"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Urgency",
+              "displayName": "Urgency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Low",
+                  "value": "Low"
+                },
+                {
+                  "name": "Medium",
+                  "value": "Medium"
+                },
+                {
+                  "name": "High",
+                  "value": "High"
+                },
+                {
+                  "name": "Critical",
+                  "value": "Critical"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Complexity",
+              "displayName": "Complexity",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Simple",
+                  "value": "Simple"
+                },
+                {
+                  "name": "Moderate",
+                  "value": "Moderate"
+                },
+                {
+                  "name": "Complex",
+                  "value": "Complex"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Response Priority",
+              "displayName": "Response Priority",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Auto Resolved",
+              "displayName": "Auto Resolved",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Resolution Type",
+              "displayName": "Resolution Type",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "ai_faq_response",
+                  "value": "ai_faq_response"
+                },
+                {
+                  "name": "human_escalation",
+                  "value": "human_escalation"
+                },
+                {
+                  "name": "human_handling",
+                  "value": "human_handling"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Effectiveness Score",
+              "displayName": "Effectiveness Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "FAQ Used",
+              "displayName": "FAQ Used",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Key Issues",
+              "displayName": "Key Issues",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recommended Action",
+              "displayName": "Recommended Action",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Auto-Reply",
+                  "value": "Auto-Reply"
+                },
+                {
+                  "name": "FAQ-Answer",
+                  "value": "FAQ-Answer"
+                },
+                {
+                  "name": "Human-Escalation",
+                  "value": "Human-Escalation"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Processing Stage",
+              "displayName": "Processing Stage",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "completed",
+                  "value": "completed"
+                },
+                {
+                  "name": "in_progress",
+                  "value": "in_progress"
+                },
+                {
+                  "name": "urgent_handling",
+                  "value": "urgent_handling"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "requiresTranslation",
+              "displayName": "requiresTranslation",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Hour of Day",
+              "displayName": "Hour of Day",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Day of Week",
+              "displayName": "Day of Week",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Is Urgent",
+              "displayName": "Is Urgent",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Is Auto Resolved",
+              "displayName": "Is Auto Resolved",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Satisfaction Tier",
+              "displayName": "Satisfaction Tier",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Response Time Category",
+              "displayName": "Response Time Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Priority Score",
+              "displayName": "Priority Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Requires Attention",
+              "displayName": "Requires Attention",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Processing Date",
+              "displayName": "Processing Date",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Processing Week",
+              "displayName": "Processing Week",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Dashboard Timestamp",
+              "displayName": "Dashboard Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        -192,
+        624
+      ],
+      "id": "64dc8878-97fa-4088-968c-2463956b28f2",
+      "name": "Language Analytics Record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "VZucbE6v8HbHdyWK",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Language Analytics Tracker - Standard Branch\n// Safe data extraction with error handling\nconst languageData = $('Detect Language')?.item?.json || {};\nconst ticketData = $('Cleaned Body')?.item?.json || {};\nconst emailData = $('Clean Email')?.item?.json || {};\nconst faqResponse = $('FAQ RAG system')?.item?.json || {};\n\n// Debug logging to identify data issues\nconsole.log('Language Data:', languageData);\nconsole.log('Ticket Data:', ticketData);\nconsole.log('Email Data:', emailData);\nconsole.log('FAQ Response:', faqResponse);\n\n// Safe language data processing\nconst originalLanguage = languageData.originalLanguage || 'english';\nconst detectedLanguage = originalLanguage.charAt(0).toUpperCase() + originalLanguage.slice(1);\n\n// Determine if it was auto-resolved\nconst faqAnswer = faqResponse.content?.parts?.[0]?.text || faqResponse.answer || '';\nconst wasAutoResolved = !faqAnswer.includes('ESCALATE_TO_HUMAN');\n\n// Get the final action taken\nlet resolutionType = 'human_escalation';\nlet autoResolved = false;\n\nif (wasAutoResolved) {\n    resolutionType = 'ai_faq_response';\n    autoResolved = true;\n} else {\n    resolutionType = 'human_escalation';\n    autoResolved = false;\n}\n\n// Confidence level function\nfunction getConfidenceLevel(confidence) {\n    if (confidence >= 0.8) return \"Very High\";\n    if (confidence >= 0.6) return \"High\"; \n    if (confidence >= 0.4) return \"Medium\";\n    if (confidence >= 0.2) return \"Low\";\n    return \"Very Low\";\n}\n\n// Create comprehensive analytics record with safe data access\nconst analyticsRecord = {\n    timestamp: new Date().toISOString(),\n    ticketId: emailData.messageId || emailData.id || `test-standard-${Date.now()}`,\n    customerEmail: emailData.from || emailData.sender || 'unknown@example.com',\n    detectedLanguage: detectedLanguage, // Fixed: Now \"English\" instead of \"english\"\n    languageConfidence: languageData.confidence || 0,\n    languageConfidenceLevel: getConfidenceLevel(languageData.confidence || 0),\n    \n    // CHECKBOX FIELDS - must be true/false for Airtable\n    requiresTranslation: Boolean(languageData.requiresTranslation), // ✅ Checkbox\n    faqUsed: Boolean(wasAutoResolved), // ✅ Checkbox\n    autoResolved: Boolean(autoResolved), // ✅ Checkbox\n    \n    // Regular fields\n    ticketCategory: ticketData.category || 'General',\n    sentimentScore: ticketData.sentiment?.score || 50,\n    sentimentLabel: ticketData.sentiment?.label || 'Neutral',\n    urgency: ticketData.urgency || 'Low',\n    complexity: ticketData.complexity || 'Simple',\n    responsePriority: ticketData.response_priority || 5,\n    resolutionType: resolutionType,\n    effectivenessScore: wasAutoResolved ? 8 : 4,\n    keyIssues: ticketData.key_issues?.join(', ') || 'None identified',\n    recommendedAction: ticketData.recommended_action || 'Auto-Reply',\n    processingStage: 'completed'\n};\n\n// Return as proper object structure\nreturn [{\n    json: analyticsRecord\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        368
+      ],
+      "id": "0f64547a-5e58-4347-ab38-3fc2b609948c",
+      "name": "Lang Analytics(STANDARD)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Translate to English - Code Node\nconst languageData = $('Detect Language').item.json;\nconst emailData = $('Clean Email').item.json;\n\n// Check if translation is needed\nif (languageData.requiresTranslation && languageData.originalLanguage !== 'english') {\n  \n  // Simulate translation (in real implementation, call Google Translate API)\n  const translationMap = {\n    spanish: {\n      'hola': 'hello',\n      'tengo un problema': 'I have a problem', \n      'ayuda': 'help',\n      'gracias': 'thank you',\n      'urgente': 'urgent',\n      'no funciona': 'not working'\n    },\n    french: {\n      'bonjour': 'hello',\n      'problème': 'problem',\n      'aide': 'help',\n      'merci': 'thank you',\n      'urgence': 'urgent',\n      'ne marche pas': 'not working'\n    },\n    german: {\n      'hallo': 'hello',\n      'problem': 'problem',\n      'hilfe': 'help',\n      'danke': 'thank you',\n      'dringend': 'urgent',\n      'funktioniert nicht': 'not working'\n    }\n  };\n  \n  // Simple word replacement for demo (real system would use proper translation API)\n  let translatedText = emailData.body;\n  const langMap = translationMap[languageData.originalLanguage];\n  \n  if (langMap) {\n    Object.keys(langMap).forEach(foreignWord => {\n      const regex = new RegExp(foreignWord, 'gi');\n      translatedText = translatedText.replace(regex, langMap[foreignWord]);\n    });\n    \n    translatedText = `[TRANSLATED FROM ${languageData.originalLanguage.toUpperCase()}] ${translatedText}`;\n  }\n  \n  return [{\n    json: {\n      originalBody: emailData.body,\n      translatedBody: translatedText,\n      sourceLanguage: languageData.originalLanguage,\n      targetLanguage: 'english',\n      wasTranslated: true,\n      translationConfidence: languageData.confidence,\n      translationMethod: 'simulated_demo' // Would be 'google_translate_api' in production\n    }\n  }];\n  \n} else {\n  // No translation needed - pass through original text\n  return [{\n    json: {\n      originalBody: emailData.body,\n      translatedBody: emailData.body,\n      sourceLanguage: 'english',\n      targetLanguage: 'english',\n      wasTranslated: false,\n      translationConfidence: 1.0,\n      translationMethod: 'not_required'\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1536,
+        -32
+      ],
+      "id": "a6165742-2206-458e-b1cb-e403007b5431",
+      "name": "Translate to English"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nfor (const item of $input.all()) {\n  item.json.myNewField = 1;\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        112
+      ],
+      "id": "e27d347e-dd2d-4195-8cbc-d0bd5e8ec9e5",
+      "name": "Translate Response Back - Urgent"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Translate Response Back - AI (For FAQ AI Responses)\nconst translationInfo = $('Translate to English').item.json;\nconst faqResponse = $input.all()[0].json;\n\n// Extract AI response text from FAQ RAG system\nlet aiResponseText = '';\nif (faqResponse.content && faqResponse.content.parts) {\n  aiResponseText = faqResponse.content.parts[0].text || '';\n} else {\n  aiResponseText = JSON.stringify(faqResponse);\n}\n\n// Check if we need to translate back to original language\nif (translationInfo.wasTranslated && translationInfo.sourceLanguage !== 'english') {\n  \n  // Simulate back-translation for AI responses\n  const backTranslationMap = {\n    spanish: {\n      'hello': 'hola',\n      'problem': 'problema',\n      'help': 'ayuda',\n      'thank you': 'gracias',\n      'thank you for contacting': 'gracias por contactarnos',\n      'urgent': 'urgente',\n      'resolved': 'resuelto',\n      'support': 'soporte',\n      'team': 'equipo',\n      'we have received': 'hemos recibido',\n      'will look into': 'investigaremos',\n      'within 24 hours': 'dentro de 24 horas',\n      'business hours': 'horario laboral',\n      'please let us know': 'por favor avísenos',\n      'additional information': 'información adicional'\n    },\n    french: {\n      'hello': 'bonjour',\n      'problem': 'problème',\n      'help': 'aide',\n      'thank you': 'merci',\n      'thank you for contacting': 'merci de nous avoir contactés',\n      'urgent': 'urgence',\n      'resolved': 'résolu',\n      'support': 'support',\n      'team': 'équipe',\n      'we have received': 'nous avons reçu',\n      'will look into': 'nous examinerons',\n      'within 24 hours': 'dans les 24 heures',\n      'business hours': 'heures de bureau',\n      'please let us know': 'veuillez nous informer',\n      'additional information': 'informations supplémentaires'\n    },\n    german: {\n      'hello': 'hallo',\n      'problem': 'problem',\n      'help': 'hilfe',\n      'thank you': 'danke',\n      'thank you for contacting': 'danke für Ihre Kontaktaufnahme',\n      'urgent': 'dringend',\n      'resolved': 'gelöst',\n      'support': 'support',\n      'team': 'team',\n      'we have received': 'wir haben erhalten',\n      'will look into': 'wir werden prüfen',\n      'within 24 hours': 'innerhalb von 24 stunden',\n      'business hours': 'geschäftszeiten',\n      'please let us know': 'bitte teilen Sie uns mit',\n      'additional information': 'zusätzliche informationen'\n    }\n  };\n  \n  // Simple word replacement for demo\n  let translatedResponse = aiResponseText;\n  const backLangMap = backTranslationMap[translationInfo.sourceLanguage];\n  \n  if (backLangMap) {\n    Object.keys(backLangMap).forEach(englishWord => {\n      const regex = new RegExp(englishWord, 'gi');\n      translatedResponse = translatedResponse.replace(regex, backLangMap[englishWord]);\n    });\n    \n    // Add language prefix for identification\n    translatedResponse = `${translatedResponse}\\n\\n[Translated to ${translationInfo.sourceLanguage.toUpperCase()}]`;\n  }\n  \n  return [{\n    json: {\n      originalResponse: aiResponseText,\n      translatedResponse: translatedResponse,\n      responseLanguage: translationInfo.sourceLanguage,\n      needsTranslation: true,\n      backTranslationConfidence: translationInfo.translationConfidence,\n      responseType: 'ai_faq_response'\n    }\n  }];\n  \n} else {\n  // No translation needed - pass through original response\n  return [{\n    json: {\n      originalResponse: aiResponseText,\n      translatedResponse: aiResponseText,\n      responseLanguage: 'english',\n      needsTranslation: false,\n      backTranslationConfidence: 1.0,\n      responseType: 'ai_faq_response'\n    }\n  }];\n}\n// Node Name: \"Format FAQ for Telegram\"\n// Node Type: Code\n// Position: Between \"Route Non-Urgent Response\" and \"Format Telegram Response\"\n\nconst faqResponse = $input.all()[0].json;\nconst originalMessage = $('Process Telegram Message').item.json;\n\n// Extract FAQ response text\nlet responseText = '';\nif (faqResponse.content && faqResponse.content.parts) {\n  responseText = faqResponse.content.parts[0].text;\n} else {\n  responseText = \"I found some information that might help you!\";\n}\n\n// Format for Telegram\nresponseText = responseText\n  .replace(/\\\\*\\\\*\\\\*?/g, '')\n  .replace(/\\\\_\\\\_/g, '')\n  .substring(0, 4090);\n\n// Add Telegram-friendly header\nif (!responseText.includes('ESCALATE_TO_HUMAN')) {\n  responseText = `🤖 AI Support: ${responseText}`;\n} else {\n  responseText = \"I'll need to escalate this to our human support team. They'll contact you shortly!\";\n}\n\nreturn [{\n  json: {\n    final_response: responseText,\n    telegram_chat_id: originalMessage.telegram_chat_id,\n    channel: 'telegram'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1536,
+        240
+      ],
+      "id": "1f66d403-c758-44ad-9af9-b8159246d5a7",
+      "name": "Translate Response Back - AI"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Translate Response Back - Standard (For Human Escalation Responses)\nconst translationInfo = $('Translate to English').item.json;\nconst standardResponse = $input.all()[0].json;\n\n// For standard replies, we're using predefined text, but still need to translate it\nconst englishStandardResponse = \"Thank you for your message. We've received your inquiry and our team will review it and respond within 24-48 hours during business hours. For urgent matters, please reply with 'URGENT' in the subject line.\";\n\n// Check if we need to translate back to original language\nif (translationInfo.wasTranslated && translationInfo.sourceLanguage !== 'english') {\n  \n  // Simulate back-translation for standard responses\n  const standardTranslationMap = {\n    spanish: {\n      'thank you for your message': 'gracias por su mensaje',\n      'we have received your inquiry': 'hemos recibido su consulta',\n      'our team will review it': 'nuestro equipo lo revisará',\n      'respond within 24-48 hours': 'responderá dentro de 24-48 horas',\n      'during business hours': 'durante el horario comercial',\n      'for urgent matters': 'para asuntos urgentes',\n      'please reply with': 'por favor responda con',\n      'in the subject line': 'en la línea de asunto',\n      'urgent': 'urgente'\n    },\n    french: {\n      'thank you for your message': 'merci pour votre message',\n      'we have received your inquiry': 'nous avons reçu votre demande',\n      'our team will review it': 'notre équipe l\\'examinera',\n      'respond within 24-48 hours': 'répondra dans les 24-48 heures',\n      'during business hours': 'pendant les heures de bureau',\n      'for urgent matters': 'pour les questions urgentes',\n      'please reply with': 'veuillez répondre avec',\n      'in the subject line': 'dans la ligne d\\'objet',\n      'urgent': 'urgence'\n    },\n    german: {\n      'thank you for your message': 'vielen Dank für Ihre Nachricht',\n      'we have received your inquiry': 'wir haben Ihre Anfrage erhalten',\n      'our team will review it': 'unser Team wird es überprüfen',\n      'respond within 24-48 hours': 'antwortet innerhalb von 24-48 Stunden',\n      'during business hours': 'während der Geschäftszeiten',\n      'for urgent matters': 'für dringende Angelegenheiten',\n      'please reply with': 'bitte antworten Sie mit',\n      'in the subject line': 'in der Betreffzeile',\n      'urgent': 'dringend'\n    }\n  };\n  \n  // Translate the standard response\n  let translatedResponse = englishStandardResponse;\n  const standardLangMap = standardTranslationMap[translationInfo.sourceLanguage];\n  \n  if (standardLangMap) {\n    Object.keys(standardLangMap).forEach(englishPhrase => {\n      const regex = new RegExp(englishPhrase, 'gi');\n      translatedResponse = translatedResponse.replace(regex, standardLangMap[englishPhrase]);\n    });\n    \n    // Add language prefix for identification\n    translatedResponse = `${translatedResponse}\\n\\n[Translated to ${translationInfo.sourceLanguage.toUpperCase()}]`;\n  }\n  \n  return [{\n    json: {\n      originalResponse: englishStandardResponse,\n      translatedResponse: translatedResponse,\n      responseLanguage: translationInfo.sourceLanguage,\n      needsTranslation: true,\n      backTranslationConfidence: translationInfo.translationConfidence,\n      responseType: 'standard_human_escalation'\n    }\n  }];\n  \n} else {\n  // No translation needed - pass through original response\n  return [{\n    json: {\n      originalResponse: englishStandardResponse,\n      translatedResponse: englishStandardResponse,\n      responseLanguage: 'english',\n      needsTranslation: false,\n      backTranslationConfidence: 1.0,\n      responseType: 'standard_human_escalation'\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1536,
+        448
+      ],
+      "id": "4477cc5f-7bc1-44e1-872c-8407e63166f7",
+      "name": "Translate Response Back - Standard"
+    },
+    {
+      "parameters": {
+        "jsCode": "// URGENT Branch Analytics - After Airtable/Slack\n// Get data from CORRECT nodes in True branch\n\nconst languageData = $('Detect Language')?.item?.json || {};\nconst ticketData = $('Cleaned Body')?.item?.json || {};\nconst emailData = $('Clean Email')?.item?.json || {};\n\n// Safe data processing\nconst originalLanguage = languageData.originalLanguage || 'english';\nconst detectedLanguage = originalLanguage.charAt(0).toUpperCase() + originalLanguage.slice(1);\n\nfunction getConfidenceLevel(confidence) {\n    if (confidence >= 0.8) return \"Very High\";\n    if (confidence >= 0.6) return \"High\"; \n    if (confidence >= 0.4) return \"Medium\";\n    return \"Low\";\n}\n\n// URGENT-SPECIFIC analytics\nconst analyticsRecord = {\n  timestamp: new Date().toISOString(),\n  ticketId: emailData.messageId || `urgent-${Date.now()}`,\n  customerEmail: emailData.from || 'unknown@example.com',\n  branch: 'urgent',\n  \n  // Language data\n  detectedLanguage: detectedLanguage,\n  languageConfidence: languageData.confidence || 0,\n  languageConfidenceLevel: getConfidenceLevel(languageData.confidence || 0),\n  requiresTranslation: Boolean(languageData.requiresTranslation),\n  \n  // Ticket classification (from your IF node conditions)\n  ticketCategory: ticketData.category || 'Escalation',\n  sentimentScore: ticketData.sentiment?.score || 10, // Low score for urgent\n  sentimentLabel: ticketData.sentiment?.label || 'Negative',\n  urgency: ticketData.urgency || 'Critical',\n  complexity: ticketData.complexity || 'Complex',\n  responsePriority: ticketData.response_priority || 1, // Highest priority\n  \n  // Resolution data\n  autoResolved: false,\n  resolutionType: 'human_handling',\n  effectivenessScore: 6,\n  faqUsed: false,\n  \n  keyIssues: ticketData.key_issues?.join(', ') || 'urgent_escalation',\n  recommendedAction: 'Human-Escalation',\n  processingStage: 'urgent_handling'\n};\n\nreturn [{ json: analyticsRecord }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        -160
+      ],
+      "id": "db9ee063-3ae4-48ce-bdd6-97209cd8329e",
+      "name": "Lang Analytics(URGENT)"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appgzdeiRxnWLLO0r",
+          "mode": "list",
+          "cachedResultName": "Log Ticket",
+          "cachedResultUrl": "https://airtable.com/appgzdeiRxnWLLO0r"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblb6LQ2MjpNuRUe0",
+          "mode": "list",
+          "cachedResultName": "Ticket",
+          "cachedResultUrl": "https://airtable.com/appgzdeiRxnWLLO0r/tblb6LQ2MjpNuRUe0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Ticket ID": "={{ $('Gmail - Watch Emails').item.json.id }}",
+            " Subject": "={{ $('Clean Email').item.json.subject }}",
+            "Body": "={{ $('Clean Email').item.json.body }}",
+            "Sender": "={{ $('Clean Email').item.json.sender }}",
+            "Category": "={{ $('Cleaned Body').item.json.category }}",
+            "Sentiment": "={{ $('IF - Urgent Ticket?').item.json.sentiment.label }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Ticket ID",
+              "displayName": "Ticket ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": " Subject",
+              "displayName": " Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sender",
+              "displayName": "Sender",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sentiment",
+              "displayName": "Sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Body",
+              "displayName": "Body",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "id": "2a316b3e-149b-4cea-a0cb-96b362cc2027",
+      "name": "Log Ticket",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        -160
+      ],
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "VZucbE6v8HbHdyWK",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dashboard Data Aggregator - UPDATED to match existing Airtable fields\nconst analyticsData = $input.all()[0].json;\n\n// Helper function to get week number\nfunction getWeekNumber(date) {\n  const firstDayOfYear = new Date(date.getFullYear(), 0, 1);\n  const pastDaysOfYear = (date - firstDayOfYear) / 86400000;\n  return Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);\n}\n\n// Create record with EXISTING field names + new dashboard fields\nconst dashboardRecord = {\n  // Your existing analytics fields (keep as-is)\n  ...analyticsData,\n  \n  // NEW Dashboard Fields - using SAME naming convention as your Airtable\n  \"Hour of Day\": new Date().getHours(),\n  \"Day of Week\": new Date().getDay(),\n  \"Is Urgent\": analyticsData.branch === 'urgent',\n  \"Is Auto Resolved\": analyticsData.autoResolved === true,\n  \"Satisfaction Tier\": analyticsData.effectivenessScore >= 7 ? 'High' : \n                      analyticsData.effectivenessScore >= 5 ? 'Medium' : 'Low',\n  \"Response Time Category\": analyticsData.urgency === 'Critical' ? 'Immediate' : \n                           analyticsData.urgency === 'High' ? 'Fast' : 'Standard',\n  \"Priority Score\": Math.round(((analyticsData.sentimentScore / 10) + \n                   (analyticsData.urgency === 'Critical' ? 3 : \n                    analyticsData.urgency === 'High' ? 2 : \n                    analyticsData.urgency === 'Medium' ? 1 : 0)) * 10) / 10,\n  \"Requires Attention\": analyticsData.urgency === 'Critical' || \n                       analyticsData.sentimentLabel === 'Negative' || \n                       analyticsData.sentimentLabel === 'Very Negative',\n  \"Processing Date\": new Date().toISOString().split('T')[0],\n  \"Processing Week\": getWeekNumber(new Date()),\n  \"Dashboard Timestamp\": new Date().toISOString()\n};\n\nconsole.log('📊 Enhanced Dashboard Data:', {\n  ticketId: dashboardRecord.ticketId,\n  satisfaction: dashboardRecord[\"Satisfaction Tier\"],\n  requiresAttention: dashboardRecord[\"Requires Attention\"]\n});\n\nreturn [{ json: dashboardRecord }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        624
+      ],
+      "id": "a3fbaaca-18bd-417d-81ea-5fa6781b3e19",
+      "name": "Dashboard Data Aggregator"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2192,
+        -272
+      ],
+      "id": "cac837c1-a343-4626-ab17-4522b619823a",
+      "name": "Telegram Trigger",
+      "webhookId": "adda2e8e-677c-4506-b72c-929a740999a7",
+      "credentials": {
+        "telegramApi": {
+          "id": "evcMy2nsYlwfEHeH",
+          "name": "ai chatbot email"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node Name: \"Process Telegram Message\"\n// Node Type: Code\n\n// JavaScript Code:\nconst telegramData = $input.all()[0].json;\n\n// Extract message information\nconst message = telegramData.message || telegramData.channel_post;\nconst chatId = message.chat.id;\nconst messageText = message.text || '';\nconst userId = message.from.id;\nconst userName = message.from.first_name + (message.from.last_name ? ' ' + message.from.last_name : '');\nconst username = message.from.username || '';\n\n// Format data for our existing workflow\nreturn [{\n  json: {\n    // Telegram specific data\n    channel: 'telegram',\n    telegram_chat_id: chatId,\n    telegram_user_id: userId,\n    telegram_username: username,\n    telegram_user_name: userName,\n    telegram_message_id: message.message_id,\n    \n    // Standardized format for existing workflow\n    messageId: `telegram_${message.message_id}`,\n    sender: userName,\n    text: messageText,\n    subject: `Telegram: ${messageText.substring(0, 50)}...`,\n    body: messageText,\n    timestamp: new Date(message.date * 1000).toISOString(),\n    \n    // Raw data for debugging\n    raw_telegram_data: message\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1952,
+        -272
+      ],
+      "id": "fe0f4fe5-a273-4f78-b144-adea4af49b0e",
+      "name": "Process Telegram Message"
+    },
+    {
+      "parameters": {
+        "chatId": "=={{ $('Process Telegram Message').item.json.telegram_chat_id }}",
+        "text": "=={{ $json.final_response }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        16,
+        496
+      ],
+      "id": "1ac0bfa7-3d08-48bd-ac1f-227dd98b9b89",
+      "name": "Send a text message",
+      "webhookId": "de04e959-3efa-438f-9ee3-97c69062b1a7",
+      "credentials": {
+        "telegramApi": {
+          "id": "evcMy2nsYlwfEHeH",
+          "name": "ai chatbot email"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f156f0a-57be-46b9-a8c6-30a3af2355d5",
+              "leftValue": "={{ $('Process Telegram Message').item.json.channel }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -192,
+        288
+      ],
+      "id": "17f39921-93fa-4b40-a55b-6714c22b4f16",
+      "name": "Route Response by Channel"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node Name: \"Format Telegram Response\"\n// Node Type: Code\n\n// JavaScript Code:\nconst aiResponse = $input.all()[0].json;\nconst originalMessage = $('Process Telegram Message').item.json;\n\n// Format AI response for Telegram\nlet telegramResponse = '';\n\nif (aiResponse.content && aiResponse.content.parts) {\n  // From AI response\n  telegramResponse = aiResponse.content.parts[0].text;\n} else if (aiResponse.message && aiResponse.message.content) {\n  // From other AI node format\n  telegramResponse = aiResponse.message.content;\n} else {\n  // Fallback\n  telegramResponse = \"Thank you for your message. We're looking into it and will get back to you shortly.\";\n}\n\n// Clean up response for Telegram\ntelegramResponse = telegramResponse\n  .replace(/\\\\*\\\\*\\\\*?/g, '') // Remove markdown bold\n  .replace(/\\\\*\\\\*/g, '')     // Remove markdown\n  .replace(/\\\\_\\\\_/g, '')     // Remove underscores\n  .replace(/\\\\[\\\\]/g, '')     // Remove brackets\n  .substring(0, 4090);        // Telegram message limit\n\n// Add friendly Telegram formatting\nif (!telegramResponse.includes('Thank you') && !telegramResponse.includes('Hi')) {\n  telegramResponse = `💬 ${telegramResponse}`;\n}\n\nreturn [{\n  json: {\n    final_response: telegramResponse,\n    original_ai_response: aiResponse,\n    telegram_chat_id: originalMessage.telegram_chat_id,\n    channel: 'telegram'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        288
+      ],
+      "id": "0b289ccf-440a-48c8-8439-7b7a7ae65b8a",
+      "name": "Format Telegram Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f156f0a-57be-46b9-a8c6-30a3af2355d5",
+              "leftValue": "=={{ $json.channel }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1104,
+        192
+      ],
+      "id": "281c6dcf-01a7-4e41-8544-1229c745ff73",
+      "name": "Route Non-Urgent Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6c2bcd63-1161-48d2-a9a2-d0f25d9d261c",
+              "leftValue": "=={{ $json.channel }}",
+              "rightValue": "telegram",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -288,
+        -160
+      ],
+      "id": "74a58b71-8996-4814-9259-67f11edc8c9f",
+      "name": "Route Logging by Channel"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "IF - Urgent Ticket?": {
+      "main": [
+        [
+          {
+            "node": "Slack - Notify Support",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FAQ Knowledge File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack - Notify Support": {
+      "main": [
+        [
+          {
+            "node": "Route Logging by Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Send Reply": {
+      "main": [
+        [
+          {
+            "node": "Add label to message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Watch Emails": {
+      "main": [
+        [
+          {
+            "node": "Clean Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Email": {
+      "main": [
+        [
+          {
+            "node": "Detect Language",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Ticket": {
+      "main": [
+        [
+          {
+            "node": "Cleaned Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleaned Body": {
+      "main": [
+        [
+          {
+            "node": "IF - Urgent Ticket?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Reply": {
+      "main": [
+        [
+          {
+            "node": "Route Response by Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Standard Reply": {
+      "main": [
+        [
+          {
+            "node": "Log Ticket Standard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAQ Knowledge File": {
+      "main": [
+        [
+          {
+            "node": "FAQ RAG system",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Should Send Reply?": {
+      "main": [
+        [
+          {
+            "node": "Translate Response Back - AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Translate Response Back - Standard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send AI Reply": {
+      "main": [
+        [
+          {
+            "node": "Log Ticket Standard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAQ RAG system": {
+      "main": [
+        [
+          {
+            "node": "IF - Should Send Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Language": {
+      "main": [
+        [
+          {
+            "node": "Translate to English",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Ticket Standard": {
+      "main": [
+        [
+          {
+            "node": "Lang Analytics(STANDARD)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lang Analytics(STANDARD)": {
+      "main": [
+        [
+          {
+            "node": "Dashboard Data Aggregator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate to English": {
+      "main": [
+        [
+          {
+            "node": "Classify Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate Response Back - Urgent": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate Response Back - AI": {
+      "main": [
+        [
+          {
+            "node": "Send AI Reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route Non-Urgent Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate Response Back - Standard": {
+      "main": [
+        [
+          {
+            "node": "Send Standard Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lang Analytics(URGENT)": {
+      "main": [
+        [
+          {
+            "node": "Dashboard Data Aggregator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Ticket": {
+      "main": [
+        [
+          {
+            "node": "Lang Analytics(URGENT)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dashboard Data Aggregator": {
+      "main": [
+        [
+          {
+            "node": "Language Analytics Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Language Analytics Record": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Process Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Clean Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Response by Channel": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Translate Response Back - Urgent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Non-Urgent Response": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Logging by Channel": {
+      "main": [
+        [
+          {
+            "node": "Generate Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4bc7bb31-063f-4a19-8589-82afeb37aca8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3a8f2dc2b46d0fab04360c66f6688f936c732deba18f5ba264f8298dd8aa32f9"
+  },
+  "id": "28NYTnpeNJWpGFUX",
+  "tags": []
+}
